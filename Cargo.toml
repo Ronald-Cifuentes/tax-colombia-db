@@ -1,0 +1,27 @@
+[package]
+name = "dian-db"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+description = "MariaDB schema migrations of the apidian-compatible DIAN electronic invoicing system, with a binary that applies them"
+repository = "https://github.com/Ronald-Cifuentes/tax-colombia-db"
+keywords = ["dian", "apidian", "colombia", "migrations", "mariadb"]
+categories = ["database", "command-line-utilities"]
+include = ["/build.rs", "/migrations", "/src", "/tests", "/LICENSE", "/README.md"]
+
+[dependencies]
+sqlx = { version = "0.9", default-features = false, features = ["macros", "migrate", "mysql", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "net", "process", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"

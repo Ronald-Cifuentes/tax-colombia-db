@@ -1,0 +1,145 @@
+name: tax-colombia-db
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-mariadb: &mariadb
+  <<: *hardened
+  image: mariadb:11.8.10@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24
+  user: "999:999"
+  command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    start_period: 2m
+    start_interval: 1s
+    interval: 30s
+    timeout: 5s
+    retries: 3
+  deploy:
+    resources:
+      limits:
+        cpus: "2"
+        memory: 1G
+        pids: 256
+
+services:
+  db:
+    <<: *mariadb
+    read_only: false
+    environment:
+      MARIADB_DATABASE: dian
+      MARIADB_USER: dian
+      MARIADB_PASSWORD_FILE: /run/secrets/mariadb_password
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/mariadb_root_password
+      MARIADB_ROOT_HOST: localhost
+    secrets:
+      - source: mariadb_password
+        uid: "999"
+        gid: "999"
+        mode: 0400
+      - source: mariadb_root_password
+        uid: "999"
+        gid: "999"
+        mode: 0400
+    volumes:
+      - data:/var/lib/mysql
+    tmpfs:
+      - /run/mysqld:uid=999,gid=999
+      - /tmp:uid=999,gid=999
+    networks: [database]
+    restart: unless-stopped
+
+  migrate:
+    <<: *hardened
+    read_only: false
+    build:
+      context: .
+      target: migrate
+    pull_policy: build
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+    secrets:
+      - source: database_url
+        uid: "65532"
+        gid: "65532"
+        mode: 0400
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 128M
+          pids: 64
+
+  test-db:
+    <<: *mariadb
+    profiles: [test]
+    environment:
+      MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+    tmpfs:
+      - /var/lib/mysql:uid=999,gid=999
+      - /run/mysqld:uid=999,gid=999
+      - /tmp:uid=999,gid=999
+    networks: [test]
+
+  test:
+    <<: *hardened
+    profiles: [test]
+    build:
+      context: .
+      target: test
+    pull_policy: build
+    environment:
+      DIAN_DB_TEST_SERVER: test-db:3306
+    tmpfs:
+      - /cargo:uid=10001,gid=10001
+      - /target:uid=10001,gid=10001,exec
+      - /tmp:uid=10001,gid=10001
+    volumes:
+      - /reports
+    networks: [test, egress]
+    depends_on:
+      test-db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "4"
+          memory: 3G
+          pids: 1024
+    command:
+      - sh
+      - -ceu
+      - |
+        cargo fmt --check
+        cargo clippy --locked --all-targets -- -D warnings
+        cargo clippy --locked --all-targets --message-format=json -- -D warnings > /reports/clippy.json
+        cargo llvm-cov clean --workspace
+        cargo llvm-cov --locked --remap-path-prefix --no-report
+        cargo llvm-cov report --remap-path-prefix --fail-under-lines 100
+        cargo llvm-cov report --remap-path-prefix --lcov --output-path /reports/lcov.info
+        cargo audit --deny warnings
+        cargo publish --dry-run --locked
+
+networks:
+  database:
+    internal: true
+  test:
+    internal: true
+  egress:
+
+volumes:
+  data:
+
+secrets:
+  mariadb_password:
+    environment: MARIADB_PASSWORD
+  mariadb_root_password:
+    environment: MARIADB_ROOT_PASSWORD
+  database_url:
+    environment: DATABASE_URL

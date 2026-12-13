@@ -1,0 +1,8 @@
+/target
+/.ai/
+/.scannerwork
+.env
+.env.*
+.infisical.json
+.DS_Store
+.infisical.yaml
