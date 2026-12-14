@@ -117,6 +117,12 @@ backend's migrator must be accepted unchanged, and a database with a modified hi
 - Add a change as a new file, `migrations/0003_<description>.sql`, and pin its checksum in the test once it is
   released. `build.rs` makes Cargo rebuild the crate when a migration file is added.
 
+## Release
+
+A `v<version>` tag runs the full test suite, then publishes `dian-db` to crates.io from the protected `release`
+environment through trusted publishing, without long-lived registry tokens. crates.io only lets you configure trusted
+publishing for a crate that already exists, so the first version was published once by hand.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
